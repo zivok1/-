@@ -1,0 +1,227 @@
+-- ============================================================
+-- MIGRATION: community features
+-- adds: events, event_rsvps, help_requests, help_offers
+-- all tables have RLS enabled with explicit policies
+-- ============================================================
+
+-- ----------------------------------------------------------------
+-- EVENTS
+-- ----------------------------------------------------------------
+create table public.events (
+  id          uuid        primary key default gen_random_uuid(),
+  user_id     uuid        not null references auth.users(id) on delete cascade,
+  title       text        not null,
+  description text,
+  emoji       text        not null default '📅',
+  date_label  text        not null,          -- "מחר", "יום שישי", ISO date
+  event_date  date,                          -- optional structured date for sorting
+  time_label  text        not null,          -- "17:00"
+  location    text        not null,
+  created_at  timestamptz not null default now()
+);
+
+alter table public.events enable row level security;
+
+-- everyone authenticated can view events
+create policy "Events viewable by authenticated users"
+  on public.events for select
+  to authenticated
+  using (true);
+
+-- only the creator can insert
+create policy "Users can create their own events"
+  on public.events for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+-- only the creator can update
+create policy "Users can update their own events"
+  on public.events for update
+  to authenticated
+  using (auth.uid() = user_id);
+
+-- only the creator can delete
+create policy "Users can delete their own events"
+  on public.events for delete
+  to authenticated
+  using (auth.uid() = user_id);
+
+create index events_date_idx on public.events (event_date asc nulls last, created_at desc);
+
+
+-- ----------------------------------------------------------------
+-- EVENT RSVPs  ("אני בא")
+-- ----------------------------------------------------------------
+create table public.event_rsvps (
+  event_id   uuid        not null references public.events(id) on delete cascade,
+  user_id    uuid        not null references auth.users(id)  on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (event_id, user_id)
+);
+
+alter table public.event_rsvps enable row level security;
+
+-- everyone can see who is attending (for the count)
+create policy "RSVPs viewable by authenticated users"
+  on public.event_rsvps for select
+  to authenticated
+  using (true);
+
+-- a user can only RSVP as themselves
+create policy "Users can RSVP as themselves"
+  on public.event_rsvps for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+-- a user can only cancel their own RSVP
+create policy "Users can cancel their own RSVP"
+  on public.event_rsvps for delete
+  to authenticated
+  using (auth.uid() = user_id);
+
+
+-- ----------------------------------------------------------------
+-- HELP REQUESTS
+-- ----------------------------------------------------------------
+create type public.help_urgency as enum ('urgent', 'normal');
+create type public.help_status  as enum ('open', 'resolved');
+
+create table public.help_requests (
+  id          uuid              primary key default gen_random_uuid(),
+  user_id     uuid              not null references auth.users(id) on delete cascade,
+  title       text              not null,
+  description text              not null,
+  urgency     public.help_urgency not null default 'normal',
+  status      public.help_status  not null default 'open',
+  created_at  timestamptz       not null default now(),
+  resolved_at timestamptz
+);
+
+alter table public.help_requests enable row level security;
+
+-- all authenticated users can view open requests
+create policy "Help requests viewable by authenticated users"
+  on public.help_requests for select
+  to authenticated
+  using (true);
+
+-- only the requester can create
+create policy "Users can create their own help requests"
+  on public.help_requests for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+-- only the requester can update (e.g. mark resolved)
+create policy "Users can update their own help requests"
+  on public.help_requests for update
+  to authenticated
+  using (auth.uid() = user_id);
+
+-- only the requester can delete
+create policy "Users can delete their own help requests"
+  on public.help_requests for delete
+  to authenticated
+  using (auth.uid() = user_id);
+
+create index help_requests_status_idx on public.help_requests (status, created_at desc);
+
+
+-- ----------------------------------------------------------------
+-- HELP OFFERS  ("אני יכול/ה לעזור")
+-- ----------------------------------------------------------------
+create table public.help_offers (
+  id                uuid        primary key default gen_random_uuid(),
+  help_request_id   uuid        not null references public.help_requests(id) on delete cascade,
+  user_id           uuid        not null references auth.users(id) on delete cascade,
+  message           text,                   -- optional short message from the helper
+  created_at        timestamptz not null default now(),
+  unique (help_request_id, user_id)         -- one offer per user per request
+);
+
+alter table public.help_offers enable row level security;
+
+-- all authenticated users can see offers (to show count, not personal details)
+create policy "Help offers viewable by authenticated users"
+  on public.help_offers for select
+  to authenticated
+  using (true);
+
+-- a user can only offer help as themselves
+create policy "Users can offer help as themselves"
+  on public.help_offers for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+-- a user can withdraw their own offer
+create policy "Users can withdraw their own offer"
+  on public.help_offers for delete
+  to authenticated
+  using (auth.uid() = user_id);
+
+-- the requester must be able to see helper contact info:
+-- this is handled by joining with profiles (which is already viewable)
+
+
+-- ----------------------------------------------------------------
+-- REALTIME
+-- ----------------------------------------------------------------
+alter publication supabase_realtime add table public.events;
+alter publication supabase_realtime add table public.event_rsvps;
+alter publication supabase_realtime add table public.help_requests;
+alter publication supabase_realtime add table public.help_offers;
+
+
+-- ----------------------------------------------------------------
+-- HELPER VIEW: help_requests with offer count + requester profile
+-- saves a round-trip in the React query
+-- ----------------------------------------------------------------
+create or replace view public.help_requests_with_count as
+select
+  hr.id,
+  hr.user_id,
+  hr.title,
+  hr.description,
+  hr.urgency,
+  hr.status,
+  hr.created_at,
+  hr.resolved_at,
+  count(ho.id)::int as offer_count,
+  p.display_name,
+  p.avatar,
+  p.street,
+  p.verified
+from public.help_requests hr
+left join public.help_offers  ho on ho.help_request_id = hr.id
+left join public.profiles     p  on p.id = hr.user_id
+group by hr.id, p.id;
+
+-- note: views inherit RLS from their base tables in Supabase,
+-- but we grant select explicitly to be safe
+grant select on public.help_requests_with_count to authenticated;
+
+
+-- ----------------------------------------------------------------
+-- HELPER VIEW: events with rsvp count + creator profile
+-- ----------------------------------------------------------------
+create or replace view public.events_with_count as
+select
+  e.id,
+  e.user_id,
+  e.title,
+  e.description,
+  e.emoji,
+  e.date_label,
+  e.event_date,
+  e.time_label,
+  e.location,
+  e.created_at,
+  count(r.user_id)::int as rsvp_count,
+  p.display_name,
+  p.avatar,
+  p.verified
+from public.events e
+left join public.event_rsvps r on r.event_id = e.id
+left join public.profiles    p on p.id = e.user_id
+group by e.id, p.id;
+
+grant select on public.events_with_count to authenticated;

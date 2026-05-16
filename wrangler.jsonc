@@ -1,0 +1,104 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { BadgeCheck, Settings, Shield, MapPin, Heart, FileText } from "lucide-react";
+import { POSTS, USERS, userById } from "@/lib/mock-data";
+
+export const Route = createFileRoute("/profile")({
+  component: Profile,
+  head: () => ({
+    meta: [
+      { title: "הפרופיל שלי — השכונה" },
+      { name: "description", content: "הפרופיל השכונתי שלך, פוסטים והעדפות." },
+    ],
+  }),
+});
+
+function Profile() {
+  const me = userById("u1");
+  const myPosts = POSTS.filter((p) => p.userId === me.id);
+
+  return (
+    <div className="space-y-4 px-3 pt-3 md:px-0">
+      <section className="overflow-hidden rounded-3xl border border-border/70 bg-card shadow-sm">
+        <div className="h-24 bg-gradient-to-bl from-primary to-warning" />
+        <div className="-mt-10 px-4 pb-4">
+          <div className="flex items-end justify-between">
+            <div className="flex h-20 w-20 items-center justify-center rounded-3xl border-4 border-card bg-primary-soft text-4xl shadow-sm">
+              {me.avatar}
+            </div>
+            <button className="flex items-center gap-1 rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted">
+              <Settings className="h-3.5 w-3.5" />
+              עריכה
+            </button>
+          </div>
+          <div className="mt-3 flex items-center gap-1.5">
+            <h1 className="text-xl font-extrabold">{me.name}</h1>
+            {me.verified && <BadgeCheck className="h-5 w-5 text-accent" />}
+          </div>
+          {me.street && (
+            <div className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
+              <MapPin className="h-3.5 w-3.5" />
+              {me.street}
+            </div>
+          )}
+          {me.bio && <p className="mt-2 text-sm">{me.bio}</p>}
+
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            <Stat icon={Heart} label="אמון שכנים" value={me.trusted} />
+            <Stat icon={FileText} label="פוסטים" value={myPosts.length} />
+            <Stat icon={Shield} label="חבר משנת" value={2024} />
+          </div>
+        </div>
+      </section>
+
+      <Link
+        to="/notifications"
+        className="block rounded-3xl border border-border/60 bg-card p-4 text-sm font-semibold shadow-sm transition hover:shadow-md"
+      >
+        <div className="flex items-center justify-between">
+          <span>ההתראות שלי</span>
+          <span className="rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">3 חדשות</span>
+        </div>
+      </Link>
+
+      <section>
+        <h2 className="mb-2 px-1 text-sm font-bold">השכנים האהובים</h2>
+        <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-3 px-3 md:mx-0 md:px-0">
+          {USERS.filter((u) => u.id !== me.id).map((u) => (
+            <div
+              key={u.id}
+              className="flex w-24 shrink-0 flex-col items-center gap-1 rounded-2xl border border-border/60 bg-card p-3 text-center"
+            >
+              <div className="text-3xl">{u.avatar}</div>
+              <div className="truncate text-xs font-semibold w-full">{u.name}</div>
+              {u.verified && <BadgeCheck className="h-3.5 w-3.5 text-accent" />}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2 className="mb-2 px-1 text-sm font-bold">הפוסטים שלי</h2>
+        <ul className="space-y-2">
+          {myPosts.map((p) => (
+            <li key={p.id} className="rounded-2xl border border-border/60 bg-card p-3 text-sm shadow-sm">
+              <p className="line-clamp-2">{p.text}</p>
+              <div className="mt-1.5 text-xs text-muted-foreground">
+                {p.timeAgo} · {p.likes} לייקים · {p.comments} תגובות
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+function Stat({ icon: Icon, label, value }: { icon: typeof Heart; label: string; value: number }) {
+  return (
+    <div className="rounded-2xl bg-muted/50 p-3 text-center">
+      <Icon className="mx-auto mb-1 h-4 w-4 text-primary" />
+      <div className="text-base font-extrabold">{value}</div>
+      <div className="text-[10px] text-muted-foreground">{label}</div>
+    </div>
+  );
+}

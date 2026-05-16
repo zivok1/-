@@ -1,0 +1,81 @@
+import { useState } from "react";
+import { Heart, MessageCircle, Share2, Pin, BadgeCheck } from "lucide-react";
+import { categoryInfo } from "@/lib/mock-data";
+import { type DBPost, timeAgo, toggleLike } from "@/lib/posts";
+import { useAuth } from "@/hooks/use-auth";
+
+export function PostCard({ post, onChange }: { post: DBPost; onChange?: () => void }) {
+  const { user } = useAuth();
+  const cat = categoryInfo(post.category);
+  const author = post.author;
+  const [optimistic, setOptimistic] = useState<{ liked: boolean; count: number } | null>(null);
+  const liked = optimistic?.liked ?? post.liked_by_me;
+  const likes = optimistic?.count ?? post.likes_count;
+
+  const onLike = async () => {
+    if (!user) return;
+    const next = !liked;
+    setOptimistic({ liked: next, count: likes + (next ? 1 : -1) });
+    const { error } = await toggleLike(post.id, user.id, liked);
+    if (error) setOptimistic({ liked, count: likes });
+    onChange?.();
+  };
+
+  return (
+    <article className="overflow-hidden rounded-3xl border border-border/70 bg-card shadow-sm transition hover:shadow-md">
+      {post.pinned && (
+        <div className="flex items-center gap-1.5 bg-warning/15 px-4 py-1.5 text-xs font-semibold text-warning-foreground/80">
+          <Pin className="h-3.5 w-3.5" />
+          פוסט נעוץ
+        </div>
+      )}
+      <div className="flex items-start gap-3 p-4 pb-3">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xl">
+          {author?.avatar ?? "🙂"}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="truncate text-sm font-semibold">{author?.display_name ?? "שכן/ה"}</span>
+            {author?.verified && (
+              <BadgeCheck className="h-4 w-4 text-accent" aria-label="מאומת" />
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            {author?.street && <span>{author.street}</span>}
+            {author?.street && <span>•</span>}
+            <span>{timeAgo(post.created_at)}</span>
+          </div>
+        </div>
+        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${cat.color}`}>
+          {cat.emoji} {cat.label}
+        </span>
+      </div>
+
+      <p className="px-4 pb-3 text-[15px] leading-relaxed text-foreground whitespace-pre-wrap">{post.text}</p>
+
+      {post.image && (
+        <div className="mx-4 mb-3 flex h-44 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-soft to-secondary text-6xl">
+          {post.image}
+        </div>
+      )}
+
+      <div className="flex items-center gap-1 border-t border-border/60 px-2 py-1.5 text-sm text-muted-foreground">
+        <button
+          onClick={onLike}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 transition hover:bg-muted"
+        >
+          <Heart className={`h-[18px] w-[18px] transition ${liked ? "fill-primary stroke-primary" : ""}`} />
+          <span className={liked ? "text-primary" : ""}>{likes}</span>
+        </button>
+        <button className="flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 transition hover:bg-muted">
+          <MessageCircle className="h-[18px] w-[18px]" />
+          <span>{post.comments_count}</span>
+        </button>
+        <button className="flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 transition hover:bg-muted">
+          <Share2 className="h-[18px] w-[18px]" />
+          <span>שיתוף</span>
+        </button>
+      </div>
+    </article>
+  );
+}

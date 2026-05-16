@@ -1,0 +1,100 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { Phone, Star, MessageCircle, Search } from "lucide-react";
+import { PROVIDERS, userById } from "@/lib/mock-data";
+import { useState } from "react";
+
+const TYPES = ["הכל", "בייביסיטר", "מורה פרטי", "מורה פרטית", "הנדימן", "מטיילן כלבים", "ניקיון בית"];
+
+export const Route = createFileRoute("/services")({
+  component: Services,
+  head: () => ({
+    meta: [
+      { title: "שירותים בשכונה — השכונה" },
+      { name: "description", content: "ספקי שירות מומלצים מהשכנים שלך — בייביסיטר, מורים, הנדימן ועוד." },
+    ],
+  }),
+});
+
+function Services() {
+  const [type, setType] = useState("הכל");
+  const filtered = type === "הכל" ? PROVIDERS : PROVIDERS.filter((p) => p.type === type);
+
+  return (
+    <div className="space-y-4 px-3 pt-3 md:px-0">
+      <header className="space-y-2">
+        <h1 className="text-2xl font-extrabold tracking-tight">שירותים מומלצים</h1>
+        <p className="text-sm text-muted-foreground">אנשי מקצוע שהשכנים אוהבים וממליצים עליהם.</p>
+      </header>
+
+      <div className="relative">
+        <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <input
+          type="search"
+          placeholder="חיפוש חכם: למשל ׳בייביסיטר לחודש האחרון׳"
+          className="w-full rounded-2xl border border-border bg-card py-3 pr-10 pl-4 text-sm outline-none focus:border-primary"
+        />
+      </div>
+
+      <div className="flex gap-1.5 overflow-x-auto scrollbar-hide -mx-3 px-3 md:mx-0 md:px-0">
+        {TYPES.map((t) => (
+          <button
+            key={t}
+            onClick={() => setType(t)}
+            className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+              type === t
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-card text-muted-foreground hover:bg-muted"
+            }`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+
+      <ul className="space-y-3">
+        {filtered.map((p) => {
+          const u = userById(p.userId);
+          return (
+            <li
+              key={p.id}
+              className="flex items-start gap-3 rounded-3xl border border-border/70 bg-card p-4 shadow-sm transition hover:shadow-md"
+            >
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-primary-soft text-2xl">
+                {p.emoji}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <h3 className="truncate font-bold">{u.name}</h3>
+                  <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-secondary-foreground">
+                    {p.type}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-sm text-muted-foreground">{p.description}</p>
+                <div className="mt-1.5 flex items-center gap-1 text-xs">
+                  <Star className="h-3.5 w-3.5 fill-amber-400 stroke-amber-400" />
+                  <span className="font-semibold">{p.rating}</span>
+                  <span className="text-muted-foreground">· {p.reviews} המלצות</span>
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <a
+                  href={`tel:${p.phone}`}
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-success text-success-foreground transition hover:opacity-90"
+                  aria-label="חיוג"
+                >
+                  <Phone className="h-4 w-4" />
+                </a>
+                <button
+                  aria-label="הודעה"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-soft text-primary transition hover:bg-primary hover:text-primary-foreground"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
